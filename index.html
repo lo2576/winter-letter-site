@@ -333,28 +333,6 @@
       line-height: 1.5;
     }
 
-    .share-qr {
-      display: flex;
-      align-items: center;
-      gap: 11px;
-      margin-top: 14px;
-      color: #b7c1ce;
-      font-size: 10px;
-      line-height: 1.6;
-    }
-
-    .share-qr canvas {
-      width: 76px;
-      height: 76px;
-      padding: 4px;
-      border-radius: 7px;
-      background: #fff;
-      image-rendering: pixelated;
-    }
-
-    .share-qr a { color: var(--gold); }
-    .share-qr a:focus-visible { outline: 2px solid var(--gold); outline-offset: 3px; }
-
     .settings {
       display: flex;
       flex-wrap: wrap;
@@ -589,7 +567,6 @@
       .control { min-height: 41px; padding: 0 13px; }
       .share-card { margin: 18px auto; }
       .share-card-actions { justify-content: center; }
-      .share-qr { justify-content: center; text-align: left; }
       .settings { justify-content: center; }
       .tree-scene {
         grid-row: 1;
@@ -684,10 +661,6 @@
             <button class="control" id="share-card-button" type="button">分享贺卡</button>
           </div>
           <p class="share-status" id="share-status" aria-live="polite"></p>
-          <div class="share-qr">
-            <canvas id="share-qr" width="160" height="160" role="img" aria-label="圣诞树网页二维码"></canvas>
-            <span>用手机相机扫码，<br>或打开 <a href="https://lo2576.github.io/winter-letter-site/">网页链接</a> 分享给朋友</span>
-          </div>
         </section>
 
         <div class="controls" aria-label="圣诞树互动控制">
@@ -796,6 +769,8 @@
     </footer>
   </div>
 
+  <audio id="wish-audio" preload="auto" playsinline aria-hidden="true"></audio>
+
   <script>
     const wish = document.getElementById("wish");
     const wishLabel = document.querySelector(".wish-label");
@@ -807,7 +782,7 @@
     const recipientNameInput = document.getElementById("recipient-name");
     const sharePreview = document.getElementById("share-preview");
     const shareStatus = document.getElementById("share-status");
-    const qrCanvas = document.getElementById("share-qr");
+    const wishAudioPlayer = document.getElementById("wish-audio");
     const musicVolume = document.getElementById("music-volume");
     const motionButton = document.getElementById("motion-button");
     const publicSiteUrl = "https://lo2576.github.io/winter-letter-site/";
@@ -851,6 +826,13 @@
       "恭喜解锁隐藏款好运，愿你的新年从此顺风顺水。🎁",
       "这份礼物不需要回礼，只希望你记得好好照顾自己。🎁"
     ];
+    const localSpeechAudio = new Map();
+    wishes.forEach((text, index) => {
+      localSpeechAudio.set(text, `audio/wish-${String(index + 1).padStart(2, "0")}.wav`);
+    });
+    giftWishes.forEach((text, index) => {
+      localSpeechAudio.set(text, `audio/gift-${String(index + 1).padStart(2, "0")}.wav`);
+    });
     const themes = ["classic", "ice", "berry"];
     const ornamentPalettes = [
       ["#d94c3e", "#f0c65e", "#75b5c3", "#eee7d4", "#b7474e"],
@@ -921,151 +903,6 @@
       sharePreview.textContent = recipient
         ? `${recipient}，${wish.textContent}`
         : wish.textContent;
-    }
-
-    function appendQrBits(bits, value, length) {
-      for (let bit = length - 1; bit >= 0; bit -= 1) bits.push((value >>> bit) & 1);
-    }
-
-    function multiplyQrField(left, right) {
-      let product = 0;
-      while (right) {
-        if (right & 1) product ^= left;
-        left <<= 1;
-        if (left & 0x100) left ^= 0x11d;
-        right >>>= 1;
-      }
-      return product;
-    }
-
-    function createQrMatrix(text) {
-      const bytes = Array.from(new TextEncoder().encode(text));
-      if (bytes.length > 53) throw new Error("二维码文本超过当前编码容量。");
-      const bits = [];
-      appendQrBits(bits, 0b0100, 4);
-      appendQrBits(bits, bytes.length, 8);
-      bytes.forEach((byte) => appendQrBits(bits, byte, 8));
-      for (let count = 0; count < Math.min(4, 440 - bits.length); count += 1) bits.push(0);
-      while (bits.length % 8) bits.push(0);
-
-      const dataCodewords = [];
-      for (let index = 0; index < bits.length; index += 8) {
-        dataCodewords.push(bits.slice(index, index + 8).reduce((value, bit) => (value << 1) | bit, 0));
-      }
-      for (let pad = 0; dataCodewords.length < 55; pad += 1) {
-        dataCodewords.push(pad % 2 === 0 ? 0xec : 0x11);
-      }
-
-      let generator = [1];
-      let root = 1;
-      for (let index = 0; index < 15; index += 1) {
-        const next = new Array(generator.length + 1).fill(0);
-        generator.forEach((coefficient, position) => {
-          next[position] ^= coefficient;
-          next[position + 1] ^= multiplyQrField(coefficient, root);
-        });
-        generator = next;
-        root = multiplyQrField(root, 2);
-      }
-      const remainder = dataCodewords.concat(new Array(15).fill(0));
-      for (let index = 0; index < dataCodewords.length; index += 1) {
-        const factor = remainder[index];
-        generator.forEach((coefficient, offset) => {
-          remainder[index + offset] ^= multiplyQrField(coefficient, factor);
-        });
-      }
-      const codewords = dataCodewords.concat(remainder.slice(-15));
-
-      const size = 29;
-      const matrix = Array.from({ length: size }, () => new Array(size).fill(false));
-      const reserved = Array.from({ length: size }, () => new Array(size).fill(false));
-      const setFunction = (x, y, dark) => {
-        if (x < 0 || y < 0 || x >= size || y >= size) return;
-        matrix[y][x] = dark;
-        reserved[y][x] = true;
-      };
-      const addFinder = (centerX, centerY) => {
-        for (let dy = -1; dy <= 7; dy += 1) {
-          for (let dx = -1; dx <= 7; dx += 1) {
-            const x = centerX + dx;
-            const y = centerY + dy;
-            const within = dx >= 0 && dx <= 6 && dy >= 0 && dy <= 6;
-            const edge = dx === 0 || dx === 6 || dy === 0 || dy === 6;
-            const center = dx >= 2 && dx <= 4 && dy >= 2 && dy <= 4;
-            setFunction(x, y, within && (edge || center));
-          }
-        }
-      };
-      addFinder(3, 3);
-      addFinder(size - 4, 3);
-      addFinder(3, size - 4);
-
-      for (let index = 8; index < size - 8; index += 1) {
-        if (!reserved[6][index]) setFunction(index, 6, index % 2 === 0);
-        if (!reserved[index][6]) setFunction(6, index, index % 2 === 0);
-      }
-      for (let dy = -2; dy <= 2; dy += 1) {
-        for (let dx = -2; dx <= 2; dx += 1) {
-          setFunction(22 + dx, 22 + dy, Math.max(Math.abs(dx), Math.abs(dy)) !== 1);
-        }
-      }
-
-      for (let index = 0; index <= 5; index += 1) setFunction(8, index, false);
-      setFunction(8, 7, false);
-      setFunction(8, 8, false);
-      setFunction(7, 8, false);
-      for (let index = 9; index < 15; index += 1) setFunction(14 - index, 8, false);
-      for (let index = 0; index < 8; index += 1) setFunction(size - 1 - index, 8, false);
-      for (let index = 8; index < 15; index += 1) setFunction(8, size - 15 + index, false);
-      setFunction(8, size - 8, true);
-
-      let bitIndex = 0;
-      let upward = true;
-      for (let right = size - 1; right >= 1; right -= 2) {
-        if (right === 6) right = 5;
-        for (let vertical = 0; vertical < size; vertical += 1) {
-          const y = upward ? size - 1 - vertical : vertical;
-          for (let offset = 0; offset < 2; offset += 1) {
-            const x = right - offset;
-            if (reserved[y][x]) continue;
-            const bit = bitIndex < codewords.length * 8
-              ? (codewords[bitIndex >>> 3] >>> (7 - (bitIndex & 7))) & 1
-              : 0;
-            matrix[y][x] = Boolean(bit ^ (((x + y) % 2 === 0) ? 1 : 0));
-            bitIndex += 1;
-          }
-        }
-        upward = !upward;
-      }
-
-      let format = (0b01 << 3);
-      let formatRemainder = format << 10;
-      for (let bit = 14; bit >= 10; bit -= 1) {
-        if ((formatRemainder >>> bit) & 1) formatRemainder ^= 0x537 << (bit - 10);
-      }
-      format = ((format << 10) | formatRemainder) ^ 0x5412;
-      const formatBit = (index) => ((format >>> index) & 1) !== 0;
-      for (let index = 0; index <= 5; index += 1) setFunction(8, index, formatBit(index));
-      setFunction(8, 7, formatBit(6));
-      setFunction(8, 8, formatBit(7));
-      setFunction(7, 8, formatBit(8));
-      for (let index = 9; index < 15; index += 1) setFunction(14 - index, 8, formatBit(index));
-      for (let index = 0; index < 8; index += 1) setFunction(size - 1 - index, 8, formatBit(index));
-      for (let index = 8; index < 15; index += 1) setFunction(8, size - 15 + index, formatBit(index));
-      setFunction(8, size - 8, true);
-      return matrix;
-    }
-
-    function drawQrCode(canvas, text) {
-      const matrix = createQrMatrix(text);
-      const context = canvas.getContext("2d");
-      const scale = canvas.width / (matrix.length + 8);
-      context.fillStyle = "#fff";
-      context.fillRect(0, 0, canvas.width, canvas.height);
-      context.fillStyle = "#132b2c";
-      matrix.forEach((row, y) => row.forEach((dark, x) => {
-        if (dark) context.fillRect((x + 4) * scale, (y + 4) * scale, scale + .2, scale + .2);
-      }));
     }
 
     function buildShareCard() {
@@ -1298,12 +1135,9 @@
       context.fillText("愿每一个认真生活的你，都被温柔以待。", 125, 1282);
       context.fillStyle = "#aebdca";
       context.font = "400 13px 'Segoe UI','Microsoft YaHei',sans-serif";
-      context.fillText("扫码收下冬日祝福", 125, 1308);
-
-      roundedPath(886, 1225, 94, 94, 9);
-      context.fillStyle = "#fff";
-      context.fill();
-      context.drawImage(qrCanvas, 892, 1230, 84, 84);
+      context.textAlign = "center";
+      context.fillText("冬日来信 · MERRY CHRISTMAS", 540, 1308);
+      drawSnowflake(920, 1282, 15, "rgba(245,215,142,.76)");
       return canvas;
     }
 
@@ -1334,7 +1168,6 @@
     updateCountdown();
     window.setInterval(updateCountdown, 60000);
     updateSharePreview();
-    drawQrCode(qrCanvas, publicSiteUrl);
 
     function buildTree() {
       let seed = 20261213;
@@ -1481,36 +1314,224 @@
     }
 
     function drawGift(context, x, y, width, height, color, shade) {
-      const depth = width * .19;
+      const depth = width * .2;
+      const lidHeight = height * .2;
+      const bodyTop = -height + lidHeight;
       context.save();
       context.translate(x, y);
       context.fillStyle = "rgba(4, 12, 24, .45)";
       context.beginPath();
-      context.ellipse(0, 2, width * .62, 7, 0, 0, Math.PI * 2);
+      context.ellipse(depth * .35, 2, width * .7, 7, 0, 0, Math.PI * 2);
       context.fill();
-      context.fillStyle = color;
+
+      const front = context.createLinearGradient(-width / 2, 0, width / 2, 0);
+      front.addColorStop(0, shade);
+      front.addColorStop(.24, color);
+      front.addColorStop(1, color);
+      context.fillStyle = front;
       context.beginPath();
-      context.moveTo(-width / 2, -height);
-      context.lineTo(width / 2, -height);
+      context.moveTo(-width / 2, bodyTop);
+      context.lineTo(width / 2, bodyTop);
       context.lineTo(width / 2, 0);
       context.lineTo(-width / 2, 0);
       context.closePath();
       context.fill();
+
       context.fillStyle = shade;
       context.beginPath();
-      context.moveTo(width / 2, -height);
-      context.lineTo(width / 2 + depth, -height - depth * .45);
+      context.moveTo(width / 2, bodyTop);
+      context.lineTo(width / 2 + depth, bodyTop - depth * .45);
       context.lineTo(width / 2 + depth, -depth * .45);
       context.lineTo(width / 2, 0);
       context.closePath();
       context.fill();
+
+      context.fillStyle = "rgba(255,239,188,.55)";
+      context.beginPath();
+      context.moveTo(-width / 2, bodyTop);
+      context.lineTo(-width / 2 + depth, bodyTop - depth * .45);
+      context.lineTo(width / 2 + depth, bodyTop - depth * .45);
+      context.lineTo(width / 2, bodyTop);
+      context.closePath();
+      context.fill();
+
+      const lidTop = -height;
+      const lidBottom = bodyTop + 1;
+      context.fillStyle = color;
+      context.beginPath();
+      context.moveTo(-width * .57, lidTop);
+      context.lineTo(width * .57, lidTop);
+      context.lineTo(width * .57, lidBottom);
+      context.lineTo(-width * .57, lidBottom);
+      context.closePath();
+      context.fill();
+      context.fillStyle = "rgba(255,239,188,.72)";
+      context.beginPath();
+      context.moveTo(-width * .57, lidTop);
+      context.lineTo(-width * .57 + depth, lidTop - depth * .43);
+      context.lineTo(width * .57 + depth, lidTop - depth * .43);
+      context.lineTo(width * .57, lidTop);
+      context.closePath();
+      context.fill();
+      context.fillStyle = shade;
+      context.beginPath();
+      context.moveTo(width * .57, lidTop);
+      context.lineTo(width * .57 + depth, lidTop - depth * .43);
+      context.lineTo(width * .57 + depth, lidBottom - depth * .43);
+      context.lineTo(width * .57, lidBottom);
+      context.closePath();
+      context.fill();
+
       context.fillStyle = "rgba(255, 229, 161, .88)";
-      context.fillRect(-width * .08, -height, width * .16, height);
-      context.fillRect(-width / 2, -height * .62, width, height * .12);
+      context.fillRect(-width * .075, bodyTop, width * .15, -bodyTop);
+      context.fillRect(-width * .075, lidTop, width * .15, lidHeight);
+      context.beginPath();
+      context.moveTo(-width * .075, lidTop);
+      context.lineTo(-width * .075 + depth, lidTop - depth * .43);
+      context.lineTo(width * .075 + depth, lidTop - depth * .43);
+      context.lineTo(width * .075, lidTop);
+      context.closePath();
+      context.fill();
+      context.fillRect(-width * .57, lidTop + lidHeight * .42, width * 1.14, lidHeight * .19);
+      context.fillStyle = "rgba(255, 229, 161, .92)";
+      context.beginPath();
+      context.ellipse(-width * .12, lidTop - 2, width * .13, height * .07, -.5, 0, Math.PI * 2);
+      context.ellipse(width * .12, lidTop - 2, width * .13, height * .07, .5, 0, Math.PI * 2);
+      context.fill();
       context.fillStyle = "#f4d288";
       context.beginPath();
-      context.ellipse(-4, -height - 3, 5, 3, -.55, 0, Math.PI * 2);
-      context.ellipse(4, -height - 3, 5, 3, .55, 0, Math.PI * 2);
+      context.arc(0, lidTop - 1, width * .075, 0, Math.PI * 2);
+      context.fill();
+      context.restore();
+    }
+
+    function drawFireworks(context, time) {
+      const cycle = 5200;
+      const duration = 1750;
+      const bursts = [
+        { x: 78, y: 145, offset: 620, color: [255, 205, 110] },
+        { x: 428, y: 177, offset: 2250, color: [137, 226, 218] },
+        { x: 95, y: 285, offset: 3900, color: [255, 143, 162] }
+      ];
+      bursts.forEach((burst) => {
+        const elapsed = ((time + burst.offset) % cycle + cycle) % cycle;
+        if (elapsed > duration) return;
+        const progress = elapsed / duration;
+        const radius = 52 * progress;
+        const alpha = 1 - progress;
+        context.save();
+        context.strokeStyle = `rgba(${burst.color.join(",")},${alpha * .8})`;
+        context.fillStyle = `rgba(255,245,210,${alpha})`;
+        context.lineWidth = 1.5;
+        for (let particle = 0; particle < 18; particle += 1) {
+          const angle = particle * Math.PI / 9 + .09;
+          const innerRadius = radius * .55;
+          const outerRadius = radius + (particle % 3) * 2;
+          context.beginPath();
+          context.moveTo(burst.x + Math.cos(angle) * innerRadius, burst.y + Math.sin(angle) * innerRadius);
+          context.lineTo(burst.x + Math.cos(angle) * outerRadius, burst.y + Math.sin(angle) * outerRadius);
+          context.stroke();
+          context.beginPath();
+          context.arc(burst.x + Math.cos(angle) * outerRadius, burst.y + Math.sin(angle) * outerRadius, 1.2, 0, Math.PI * 2);
+          context.fill();
+        }
+        context.restore();
+      });
+    }
+
+    function drawSanta(context, x, y, time) {
+      context.save();
+      context.translate(x, y + Math.sin(time * .002) * 1.2);
+      context.scale(.9, .9);
+      context.fillStyle = "rgba(4,12,24,.42)";
+      context.beginPath();
+      context.ellipse(0, 2, 27, 6, 0, 0, Math.PI * 2);
+      context.fill();
+
+      context.fillStyle = "#201c20";
+      context.beginPath();
+      context.ellipse(-10, -5, 7, 4, -.1, 0, Math.PI * 2);
+      context.ellipse(10, -5, 7, 4, .1, 0, Math.PI * 2);
+      context.fill();
+      context.fillStyle = "#f3eee1";
+      context.beginPath();
+      context.ellipse(-10, -8, 6, 2.5, 0, 0, Math.PI * 2);
+      context.ellipse(10, -8, 6, 2.5, 0, 0, Math.PI * 2);
+      context.fill();
+
+      const coat = context.createLinearGradient(-18, -43, 18, -7);
+      coat.addColorStop(0, "#e65a54");
+      coat.addColorStop(1, "#9d2937");
+      context.fillStyle = coat;
+      context.beginPath();
+      context.moveTo(-20, -35);
+      context.quadraticCurveTo(-23, -42, -15, -43);
+      context.lineTo(15, -43);
+      context.quadraticCurveTo(23, -42, 20, -35);
+      context.lineTo(16, -10);
+      context.quadraticCurveTo(0, -4, -16, -10);
+      context.closePath();
+      context.fill();
+      context.fillStyle = "#f4ead5";
+      context.beginPath();
+      context.moveTo(-8, -42);
+      context.lineTo(0, -30);
+      context.lineTo(8, -42);
+      context.lineTo(5, -12);
+      context.lineTo(-5, -12);
+      context.closePath();
+      context.fill();
+      context.fillStyle = "#d6b66f";
+      context.fillRect(-17, -19, 34, 3);
+      context.fillStyle = "#f0d58f";
+      context.fillRect(-3, -20, 6, 5);
+
+      context.strokeStyle = "#b83440";
+      context.lineWidth = 7;
+      context.lineCap = "round";
+      context.beginPath();
+      context.moveTo(-17, -36);
+      context.lineTo(-25, -24);
+      context.moveTo(17, -36);
+      context.lineTo(25, -25);
+      context.stroke();
+      context.fillStyle = "#f5ead7";
+      context.beginPath();
+      context.arc(-25, -23, 4, 0, Math.PI * 2);
+      context.arc(25, -24, 4, 0, Math.PI * 2);
+      context.fill();
+
+      context.fillStyle = "#f1c69c";
+      context.beginPath();
+      context.arc(0, -51, 15, 0, Math.PI * 2);
+      context.fill();
+      context.fillStyle = "#fff4df";
+      context.beginPath();
+      context.ellipse(0, -42, 13, 11, 0, 0, Math.PI * 2);
+      context.ellipse(0, -38, 9, 8, 0, 0, Math.PI * 2);
+      context.fill();
+      context.fillStyle = "#30252a";
+      context.beginPath();
+      context.arc(-5, -53, 1.2, 0, Math.PI * 2);
+      context.arc(5, -53, 1.2, 0, Math.PI * 2);
+      context.fill();
+      context.fillStyle = "#c87967";
+      context.beginPath();
+      context.arc(0, -48, 2.4, 0, Math.PI * 2);
+      context.fill();
+
+      context.fillStyle = "#b83440";
+      context.beginPath();
+      context.moveTo(-15, -60);
+      context.lineTo(-11, -78);
+      context.quadraticCurveTo(0, -86, 11, -78);
+      context.lineTo(17, -60);
+      context.closePath();
+      context.fill();
+      context.fillStyle = "#f5ead7";
+      context.beginPath();
+      context.ellipse(0, -60, 17, 4.5, 0, 0, Math.PI * 2);
+      context.arc(11, -79, 4.5, 0, Math.PI * 2);
       context.fill();
       context.restore();
     }
@@ -1521,6 +1542,7 @@
       const cosine = Math.cos(rotation);
       const sine = Math.sin(rotation);
       context.clearRect(0, 0, 500, 560);
+      drawFireworks(context, time);
 
       context.save();
       context.fillStyle = "rgba(4, 14, 26, .5)";
@@ -1629,6 +1651,7 @@
       drawGift(context, 386, 468, 50, 42, "#477989", "#2e586d");
       drawGift(context, 166, 493, 33, 25, "#c69b52", "#947143");
       drawGift(context, 342, 491, 34, 28, "#9d3e48", "#6f2f3c");
+      drawSanta(context, 66, 481, time);
       drawStar(context, time);
       context.restore();
     }
@@ -1971,7 +1994,44 @@
       speakWhenReady(initialWelcomeWish, true);
     }
 
+    function playLocalSpeech(text) {
+      const audioFile = localSpeechAudio.get(text);
+      if (!audioFile || !wishAudioPlayer) return false;
+      if ("speechSynthesis" in window) window.speechSynthesis.cancel();
+      wishAudioPlayer.pause();
+      wishAudioPlayer.currentTime = 0;
+      wishAudioPlayer.onplay = () => {
+        welcomeSpeechStarted = true;
+        removeWelcomeSpeechRetry();
+        voiceStatus.textContent = "正在朗读冬日祝福。";
+      };
+      wishAudioPlayer.onended = () => { voiceStatus.textContent = "祝福语音播放完成。"; };
+      wishAudioPlayer.onerror = () => {
+        voiceStatus.textContent = "本地祝福音频无法播放，正在尝试手机语音。";
+        speak(text);
+      };
+      wishAudioPlayer.src = new URL(audioFile, document.baseURI).href;
+      try {
+        const playback = wishAudioPlayer.play();
+        if (playback && typeof playback.catch === "function") {
+          playback.catch((error) => {
+            if (error && error.name === "NotAllowedError") {
+              voiceStatus.textContent = "手机拦截了自动播放；轻触页面即可听到祝福。";
+              treeHelp.textContent = "轻触页面任意位置，手机就会播放冬日祝福。";
+              return;
+            }
+            if (error && error.name === "AbortError") return;
+            speak(text);
+          });
+        }
+        return true;
+      } catch {
+        return false;
+      }
+    }
+
     function speak(text) {
+      if (wishAudioPlayer) wishAudioPlayer.pause();
       if (!("speechSynthesis" in window) || !("SpeechSynthesisUtterance" in window)) {
         voiceStatus.textContent = "这台设备暂不支持语音朗读。";
         return false;
@@ -2013,6 +2073,7 @@
     let pendingVoiceTimeout;
     let pendingVoiceHandler;
     function speakWhenReady(text, userActivated = false) {
+      if (playLocalSpeech(text)) return;
       if (!("speechSynthesis" in window)) {
         speak(text);
         return;
