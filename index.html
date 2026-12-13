@@ -1976,21 +1976,18 @@
     }
 
     let welcomeSpeechStarted = false;
-    let welcomeGestureRetryAttempted = false;
     function removeWelcomeSpeechRetry() {
       document.removeEventListener("pointerdown", retryWelcomeSpeech, true);
       document.removeEventListener("keydown", retryWelcomeSpeech, true);
     }
 
     function retryWelcomeSpeech(event) {
-      if (welcomeSpeechStarted || welcomeGestureRetryAttempted) {
+      if (welcomeSpeechStarted) {
         removeWelcomeSpeechRetry();
         return;
       }
       const target = event.target;
       if (target instanceof Element && target.closest("#wish-button, #gift-button, #send-wish-form button")) return;
-      welcomeGestureRetryAttempted = true;
-      removeWelcomeSpeechRetry();
       speakWhenReady(initialWelcomeWish, true);
     }
 
