@@ -861,6 +861,7 @@
     let lastWish = 0;
     lastWish = Math.floor(Math.random() * wishes.length);
     wish.textContent = wishes[lastWish];
+    const initialWelcomeWish = wish.textContent;
     let currentTheme = 0;
     let rotation = -.3;
     let dragging = false;
@@ -1072,60 +1073,207 @@
       canvas.width = 1080;
       canvas.height = 1350;
       const context = canvas.getContext("2d");
-      const background = context.createLinearGradient(0, 0, 1080, 1350);
-      background.addColorStop(0, "#111a31");
-      background.addColorStop(1, "#18383a");
+      const background = context.createLinearGradient(0, 0, 880, 1350);
+      background.addColorStop(0, "#10172c");
+      background.addColorStop(.52, "#14253b");
+      background.addColorStop(1, "#183d3c");
       context.fillStyle = background;
       context.fillRect(0, 0, canvas.width, canvas.height);
 
-      const glow = context.createRadialGradient(540, 535, 60, 540, 535, 490);
-      glow.addColorStop(0, "rgba(245,215,142,.2)");
+      const glow = context.createRadialGradient(540, 535, 35, 540, 535, 510);
+      glow.addColorStop(0, "rgba(93,220,192,.2)");
+      glow.addColorStop(.52, "rgba(245,215,142,.1)");
       glow.addColorStop(1, "rgba(245,215,142,0)");
       context.fillStyle = glow;
-      context.fillRect(0, 80, 1080, 930);
+      context.fillRect(35, 55, 1010, 960);
 
-      context.fillStyle = "rgba(255,247,218,.75)";
-      for (let index = 0; index < 90; index += 1) {
-        const x = (index * 197 + 71) % 1080;
-        const y = (index * 311 + 29) % 990;
-        context.globalAlpha = .25 + ((index * 13) % 70) / 100;
+      context.save();
+      context.globalCompositeOperation = "screen";
+      context.lineCap = "round";
+      [
+        { x: 255, bend: -58, color: "67,230,190" },
+        { x: 420, bend: 72, color: "121,238,183" },
+        { x: 690, bend: -74, color: "77,193,229" },
+        { x: 850, bend: 56, color: "114,211,183" }
+      ].forEach(({ x, bend, color }) => {
+        const curtain = context.createLinearGradient(x, 155, x + bend, 630);
+        curtain.addColorStop(0, `rgba(${color},0)`);
+        curtain.addColorStop(.24, `rgba(${color},.08)`);
+        curtain.addColorStop(.58, `rgba(${color},.24)`);
+        curtain.addColorStop(1, `rgba(${color},0)`);
         context.beginPath();
-        context.arc(x, y, index % 9 === 0 ? 2.4 : 1.2, 0, Math.PI * 2);
+        context.moveTo(x, 150);
+        context.bezierCurveTo(x + bend, 275, x - bend * .6, 390, x + bend * .35, 620);
+        context.strokeStyle = curtain;
+        context.lineWidth = 74;
+        context.shadowColor = `rgba(${color},.42)`;
+        context.shadowBlur = 35;
+        context.stroke();
+        context.shadowBlur = 0;
+        context.lineWidth = 15;
+        context.stroke();
+      });
+      context.restore();
+
+      context.save();
+      context.lineCap = "round";
+      context.beginPath();
+      context.moveTo(20, 365);
+      context.bezierCurveTo(235, 250, 365, 470, 560, 352);
+      context.bezierCurveTo(745, 238, 855, 272, 1060, 338);
+      context.strokeStyle = "rgba(67,224,193,.2)";
+      context.lineWidth = 72;
+      context.shadowColor = "#50e4c2";
+      context.shadowBlur = 42;
+      context.stroke();
+      context.beginPath();
+      context.moveTo(20, 365);
+      context.bezierCurveTo(235, 250, 365, 470, 560, 352);
+      context.bezierCurveTo(745, 238, 855, 272, 1060, 338);
+      context.strokeStyle = "rgba(114,242,207,.24)";
+      context.lineWidth = 5;
+      context.shadowBlur = 0;
+      context.stroke();
+      context.restore();
+
+      function roundedPath(x, y, width, height, radius) {
+        context.beginPath();
+        context.moveTo(x + radius, y);
+        context.arcTo(x + width, y, x + width, y + height, radius);
+        context.arcTo(x + width, y + height, x, y + height, radius);
+        context.arcTo(x, y + height, x, y, radius);
+        context.arcTo(x, y, x + width, y, radius);
+        context.closePath();
+      }
+
+      function drawStar(x, y, radius, color, rotation) {
+        context.save();
+        context.translate(x, y);
+        context.rotate(rotation);
+        context.beginPath();
+        for (let point = 0; point < 10; point += 1) {
+          const angle = -Math.PI / 2 + point * Math.PI / 5;
+          const size = point % 2 === 0 ? radius : radius * .36;
+          const px = Math.cos(angle) * size;
+          const py = Math.sin(angle) * size;
+          if (point === 0) context.moveTo(px, py);
+          else context.lineTo(px, py);
+        }
+        context.closePath();
+        context.fillStyle = color;
+        context.shadowColor = color;
+        context.shadowBlur = radius * 1.8;
+        context.fill();
+        context.restore();
+      }
+
+      function drawSnowflake(x, y, radius, color) {
+        context.save();
+        context.translate(x, y);
+        context.strokeStyle = color;
+        context.lineWidth = 2;
+        context.lineCap = "round";
+        for (let arm = 0; arm < 6; arm += 1) {
+          context.save();
+          context.rotate(arm * Math.PI / 3);
+          context.beginPath();
+          context.moveTo(0, 0);
+          context.lineTo(0, -radius);
+          context.moveTo(0, -radius * .58);
+          context.lineTo(-radius * .2, -radius * .78);
+          context.moveTo(0, -radius * .58);
+          context.lineTo(radius * .2, -radius * .78);
+          context.stroke();
+          context.restore();
+        }
+        context.restore();
+      }
+
+      context.fillStyle = "rgba(255,247,218,.8)";
+      for (let index = 0; index < 145; index += 1) {
+        const x = (index * 197 + 71) % 1080;
+        const y = (index * 311 + 29) % 940;
+        context.globalAlpha = .18 + ((index * 13) % 58) / 100;
+        context.beginPath();
+        context.arc(x, y, index % 11 === 0 ? 2.8 : 1.25, 0, Math.PI * 2);
         context.fill();
       }
       context.globalAlpha = 1;
 
+      roundedPath(30, 30, 1020, 1290, 32);
+      context.strokeStyle = "rgba(245,215,142,.62)";
+      context.lineWidth = 2;
+      context.stroke();
+      roundedPath(43, 43, 994, 1264, 25);
+      context.strokeStyle = "rgba(245,215,142,.2)";
+      context.lineWidth = 1;
+      context.stroke();
+
+      drawSnowflake(84, 84, 21, "rgba(245,215,142,.72)");
+      drawSnowflake(996, 84, 21, "rgba(245,215,142,.72)");
+      drawSnowflake(84, 1270, 21, "rgba(245,215,142,.6)");
+      drawSnowflake(996, 1270, 21, "rgba(245,215,142,.6)");
+      drawStar(180, 145, 8, "#f5d78e", -.18);
+      drawStar(900, 178, 7, "#d5f3e8", .25);
+      drawStar(172, 704, 6, "#f5d78e", .1);
+      drawStar(916, 656, 8, "#ffe8a6", -.12);
+
       context.textAlign = "center";
       context.fillStyle = "#f5d78e";
-      context.font = "600 24px 'Segoe UI','Microsoft YaHei',sans-serif";
-      context.fillText("A LITTLE CHRISTMAS MAGIC", 540, 90);
-      context.fillStyle = "#f7f3e8";
-      context.font = "400 54px 'Songti SC','Microsoft YaHei',serif";
-      context.fillText("冬日来信", 540, 158);
-      context.drawImage(treeCanvas, 190, 185, 700, 785);
+      context.font = "600 17px 'Segoe UI','Microsoft YaHei',sans-serif";
+      context.fillText("A LITTLE CHRISTMAS MAGIC", 540, 93);
+      context.fillStyle = "rgba(245,215,142,.7)";
+      context.fillRect(445, 110, 190, 1);
+      context.fillStyle = "#fff8e9";
+      context.font = "400 56px 'Songti SC','STSong','Microsoft YaHei',serif";
+      context.fillText("冬日来信", 540, 174);
+      context.fillStyle = "#c8d7dc";
+      context.font = "400 15px 'Segoe UI','Microsoft YaHei',sans-serif";
+      context.fillText(`MERRY CHRISTMAS · ${new Date().getFullYear()}`, 540, 202);
 
-      context.fillStyle = "rgba(10,18,31,.74)";
+      context.fillStyle = "rgba(219,244,238,.12)";
       context.beginPath();
-      context.moveTo(100, 948);
-      context.arcTo(1008, 948, 1008, 976, 28);
-      context.arcTo(1008, 1178, 980, 1178, 28);
-      context.arcTo(72, 1178, 72, 1150, 28);
-      context.arcTo(72, 948, 100, 948, 28);
-      context.closePath();
+      context.ellipse(540, 879, 310, 29, 0, 0, Math.PI * 2);
       context.fill();
+      context.drawImage(treeCanvas, 210, 195, 660, 740);
+      context.save();
+      context.globalAlpha = .42;
+      context.fillStyle = "#fff";
+      for (let index = 0; index < 46; index += 1) {
+        const x = 263 + (index * 131 + 19) % 554;
+        const y = 316 + (index * 173 + 11) % 535;
+        context.beginPath();
+        context.arc(x, y, index % 8 === 0 ? 2 : 1, 0, Math.PI * 2);
+        context.fill();
+      }
+      context.restore();
+
+      roundedPath(70, 922, 940, 302, 26);
+      context.fillStyle = "rgba(8,16,30,.82)";
+      context.fill();
+      context.strokeStyle = "rgba(245,215,142,.52)";
+      context.lineWidth = 1.5;
+      context.stroke();
+      roundedPath(82, 934, 916, 278, 19);
+      context.strokeStyle = "rgba(255,255,255,.09)";
+      context.lineWidth = 1;
+      context.stroke();
+
       const recipient = recipientNameInput.value.trim();
-      context.fillStyle = "#f5d78e";
-      context.font = "500 24px 'Segoe UI','Microsoft YaHei',sans-serif";
-      context.fillText(recipient ? `送给 ${recipient}` : "送给你", 540, 1000);
-      context.fillStyle = "#f7f3e8";
-      context.font = "400 30px 'Songti SC','Microsoft YaHei',serif";
-      const message = recipient ? `${recipient}，${wish.textContent}` : wish.textContent;
+      context.fillStyle = "rgba(245,215,142,.78)";
+      context.font = "500 15px 'Segoe UI','Microsoft YaHei',sans-serif";
+      context.fillText(recipient ? `TO  ${recipient}` : "一封写给你的冬日来信", 540, 975);
+      drawStar(274, 972, 5, "#f5d78e", 0);
+      drawStar(806, 972, 5, "#f5d78e", 0);
+      context.fillStyle = "#fff8e9";
+      context.font = "400 31px 'Songti SC','STSong','Microsoft YaHei',serif";
+      const message = wish.textContent;
       const characters = Array.from(message);
       const lines = [];
       let line = "";
       characters.forEach((character) => {
         const candidate = line + character;
-        if (context.measureText(candidate).width > 800 && line) {
+        if (context.measureText(candidate).width > 820 && line) {
           lines.push(line);
           line = character;
         } else {
@@ -1134,14 +1282,28 @@
       });
       if (line) lines.push(line);
       if (lines.length > 3) lines[2] = `${Array.from(lines[2]).slice(0, 25).join("")}…`;
-      lines.slice(0, 3).forEach((text, index) => context.fillText(text, 540, 1054 + index * 42));
-      context.drawImage(qrCanvas, 854, 1190, 112, 112);
+      lines.slice(0, 3).forEach((text, index) => context.fillText(text, 540, 1037 + index * 45));
+      context.fillStyle = "rgba(245,215,142,.78)";
+      context.font = "400 16px 'Songti SC','STSong','Microsoft YaHei',serif";
+      context.fillText("愿你平安，愿你快乐。", 540, 1178);
+
+      context.strokeStyle = "rgba(245,215,142,.28)";
+      context.beginPath();
+      context.moveTo(125, 1240);
+      context.lineTo(955, 1240);
+      context.stroke();
       context.textAlign = "left";
-      context.fillStyle = "#c1c9d6";
-      context.font = "400 16px 'Segoe UI','Microsoft YaHei',sans-serif";
-      context.fillText("扫码收下冬日祝福", 74, 1248);
-      context.fillStyle = "#f5d78e";
-      context.fillText("愿你平安，愿你快乐。", 74, 1285);
+      context.fillStyle = "#e7e9e9";
+      context.font = "500 17px 'Segoe UI','Microsoft YaHei',sans-serif";
+      context.fillText("愿每一个认真生活的你，都被温柔以待。", 125, 1282);
+      context.fillStyle = "#aebdca";
+      context.font = "400 13px 'Segoe UI','Microsoft YaHei',sans-serif";
+      context.fillText("扫码收下冬日祝福", 125, 1308);
+
+      roundedPath(886, 1225, 94, 94, 9);
+      context.fillStyle = "#fff";
+      context.fill();
+      context.drawImage(qrCanvas, 892, 1230, 84, 84);
       return canvas;
     }
 
@@ -1498,7 +1660,7 @@
       wish.textContent = wishes[nextWish];
       wishLabel.textContent = "送给你的冬日祝福";
       updateSharePreview();
-      speakWhenReady(wishes[nextWish]);
+      speakWhenReady(wishes[nextWish], true);
     });
 
     recipientNameInput.addEventListener("input", updateSharePreview);
@@ -1509,7 +1671,7 @@
       wishLabel.textContent = "礼物盒里的小惊喜";
       updateSharePreview();
       treeHelp.textContent = surprise;
-      speakWhenReady(surprise);
+      speakWhenReady(surprise, true);
     }
 
     document.getElementById("gift-button").addEventListener("click", openGiftSurprise);
@@ -1551,7 +1713,7 @@
       wishLabel.textContent = "来自你的冬日祝福";
       updateSharePreview();
       customWishInput.value = "";
-      speakWhenReady(sentence);
+      speakWhenReady(sentence, true);
       const restrictionPersisted = lockWishSending();
       const storageNote = restrictionPersisted ? "" : " 刷新后此限制可能无法保留。";
 
@@ -1787,7 +1949,26 @@
 
     function getChineseVoices() {
       if (!("speechSynthesis" in window)) return [];
-      return window.speechSynthesis.getVoices().filter((voice) => /^zh([_-]|$)/i.test(voice.lang));
+      return window.speechSynthesis.getVoices().filter((voice) => /^(zh|cmn)([_-]|$)/i.test(voice.lang));
+    }
+
+    let welcomeSpeechStarted = false;
+    let welcomeGestureRetryAttempted = false;
+    function removeWelcomeSpeechRetry() {
+      document.removeEventListener("pointerdown", retryWelcomeSpeech, true);
+      document.removeEventListener("keydown", retryWelcomeSpeech, true);
+    }
+
+    function retryWelcomeSpeech(event) {
+      if (welcomeSpeechStarted || welcomeGestureRetryAttempted) {
+        removeWelcomeSpeechRetry();
+        return;
+      }
+      const target = event.target;
+      if (target instanceof Element && target.closest("#wish-button, #gift-button, #send-wish-form button")) return;
+      welcomeGestureRetryAttempted = true;
+      removeWelcomeSpeechRetry();
+      speakWhenReady(initialWelcomeWish, true);
     }
 
     function speak(text) {
@@ -1800,18 +1981,30 @@
       utterance.rate = 1.01;
       utterance.volume = 1;
       const voices = getChineseVoices();
-      const femaleVoice = voices.find((voice) => /yaoyao|xiaoxiao|huihui|xiaoyi|tingting|zira|susan|jenny/i.test(voice.name));
-      if (!femaleVoice) {
-        voiceStatus.textContent = "这台设备暂时没有可用的中文女声音色。";
-        return false;
+      const preferredVoice = voices.find((voice) => /yaoyao|xiaoxiao|huihui|xiaoyi|tingting|zira|susan|jenny/i.test(voice.name));
+      const selectedVoice = preferredVoice || voices[0];
+      if (selectedVoice) {
+        utterance.lang = selectedVoice.lang || "zh-CN";
+        utterance.voice = selectedVoice;
+      } else {
+        voiceStatus.textContent = "正在尝试手机的默认语音。";
       }
       utterance.pitch = 1;
-      utterance.voice = femaleVoice;
       utterance.onstart = () => {
+        welcomeSpeechStarted = true;
+        removeWelcomeSpeechRetry();
         voiceStatus.textContent = "正在朗读冬日祝福。";
       };
       utterance.onend = () => { voiceStatus.textContent = "祝福语音播放完成。"; };
-      utterance.onerror = () => { voiceStatus.textContent = "语音暂时无法播放，请检查设备的语音服务。"; };
+      utterance.onerror = (event) => {
+        if (event.error === "interrupted" || event.error === "canceled") return;
+        voiceStatus.textContent = "语音暂时无法播放，请检查手机的语音服务和媒体音量。";
+        if (event.error === "not-allowed") {
+          treeHelp.textContent = "手机拦截了自动朗读；轻触页面或点击“收下一句祝福”再试一次。";
+        } else if (event.error === "voice-unavailable") {
+          treeHelp.textContent = "手机没有可用的中文语音，请在系统设置中启用或安装中文语音。";
+        }
+      };
       window.speechSynthesis.cancel();
       window.speechSynthesis.speak(utterance);
       return true;
@@ -1819,7 +2012,7 @@
 
     let pendingVoiceTimeout;
     let pendingVoiceHandler;
-    function speakWhenReady(text) {
+    function speakWhenReady(text, userActivated = false) {
       if (!("speechSynthesis" in window)) {
         speak(text);
         return;
@@ -1829,7 +2022,7 @@
         window.speechSynthesis.removeEventListener("voiceschanged", pendingVoiceHandler);
         pendingVoiceHandler = null;
       }
-      if (getChineseVoices().length) {
+      if (userActivated || getChineseVoices().length) {
         speak(text);
         return;
       }
@@ -1845,11 +2038,13 @@
         if (pendingVoiceHandler) {
           window.speechSynthesis.removeEventListener("voiceschanged", pendingVoiceHandler);
           pendingVoiceHandler = null;
-          voiceStatus.textContent = "没有检测到可用的中文女声音色。";
+          voiceStatus.textContent = "尚未检测到中文音色；轻触页面后将尝试手机默认语音。";
         }
       }, 3000);
     }
 
+    document.addEventListener("pointerdown", retryWelcomeSpeech, true);
+    document.addEventListener("keydown", retryWelcomeSpeech, true);
     speakWhenReady(wish.textContent);
 
     function setMusicButton(playing, blocked) {
