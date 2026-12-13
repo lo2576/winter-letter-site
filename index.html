@@ -844,6 +844,11 @@
     lastWish = Math.floor(Math.random() * wishes.length);
     wish.textContent = wishes[lastWish];
     const initialWelcomeWish = wish.textContent;
+    const initialWelcomeAudio = localSpeechAudio.get(initialWelcomeWish);
+    if (initialWelcomeAudio) {
+      wishAudioPlayer.src = new URL(initialWelcomeAudio, document.baseURI).href;
+      wishAudioPlayer.load();
+    }
     let currentTheme = 0;
     let rotation = -.3;
     let dragging = false;
@@ -1406,37 +1411,107 @@
     }
 
     function drawFireworks(context, time) {
-      const cycle = 5200;
-      const duration = 1750;
+      const cycle = 9300;
+      const launchDuration = 420;
+      const duration = 2200;
       const bursts = [
-        { x: 78, y: 145, offset: 620, color: [255, 205, 110] },
-        { x: 428, y: 177, offset: 2250, color: [137, 226, 218] },
-        { x: 95, y: 285, offset: 3900, color: [255, 143, 162] }
+        { x: 66, y: 128, offset: 1100, palette: [[255, 42, 128], [255, 207, 69], [71, 244, 255], [255, 248, 232]] },
+        { x: 430, y: 145, offset: 2200, palette: [[41, 183, 255], [174, 94, 255], [255, 76, 191], [242, 251, 255]] },
+        { x: 82, y: 250, offset: 3300, palette: [[255, 93, 52], [255, 227, 71], [255, 66, 156], [255, 244, 217]] },
+        { x: 416, y: 267, offset: 4400, palette: [[38, 255, 177], [72, 158, 255], [225, 95, 255], [235, 255, 243]] },
+        { x: 152, y: 92, offset: 5500, palette: [[255, 69, 207], [255, 177, 62], [104, 217, 255], [255, 239, 255]] },
+        { x: 352, y: 96, offset: 6600, palette: [[255, 57, 78], [255, 155, 44], [255, 224, 65], [255, 249, 218]] }
       ];
+      context.save();
+      context.globalCompositeOperation = "lighter";
       bursts.forEach((burst) => {
         const elapsed = ((time + burst.offset) % cycle + cycle) % cycle;
-        if (elapsed > duration) return;
-        const progress = elapsed / duration;
-        const radius = 52 * progress;
-        const alpha = 1 - progress;
+        const color = burst.palette[0].join(",");
         context.save();
-        context.strokeStyle = `rgba(${burst.color.join(",")},${alpha * .8})`;
-        context.fillStyle = `rgba(255,245,210,${alpha})`;
-        context.lineWidth = 1.5;
-        for (let particle = 0; particle < 18; particle += 1) {
-          const angle = particle * Math.PI / 9 + .09;
-          const innerRadius = radius * .55;
-          const outerRadius = radius + (particle % 3) * 2;
+        if (elapsed < launchDuration) {
+          const progress = elapsed / launchDuration;
+          const rocketY = 390 + (burst.y - 390) * progress;
+          context.strokeStyle = `rgba(${color},${.82 - progress * .25})`;
+          context.lineWidth = 2;
           context.beginPath();
-          context.moveTo(burst.x + Math.cos(angle) * innerRadius, burst.y + Math.sin(angle) * innerRadius);
-          context.lineTo(burst.x + Math.cos(angle) * outerRadius, burst.y + Math.sin(angle) * outerRadius);
+          context.moveTo(burst.x, rocketY + 18);
+          context.lineTo(burst.x, rocketY);
           context.stroke();
+          context.fillStyle = "#fff8d6";
           context.beginPath();
-          context.arc(burst.x + Math.cos(angle) * outerRadius, burst.y + Math.sin(angle) * outerRadius, 1.2, 0, Math.PI * 2);
+          context.arc(burst.x, rocketY, 2.2, 0, Math.PI * 2);
           context.fill();
+          context.restore();
+          return;
+        }
+        const age = elapsed - launchDuration;
+        if (age > duration) {
+          context.restore();
+          return;
+        }
+        const progress = age / duration;
+        const alpha = Math.pow(1 - progress, .78);
+        const radius = 82 * (1 - Math.pow(1 - progress, 1.6));
+        const bloom = context.createRadialGradient(burst.x, burst.y, 0, burst.x, burst.y, 36 * (1 - progress) + 1);
+        bloom.addColorStop(0, `rgba(255,255,240,${alpha * .9})`);
+        bloom.addColorStop(.24, `rgba(${color},${alpha * .72})`);
+        bloom.addColorStop(1, `rgba(${color},0)`);
+        context.fillStyle = bloom;
+        context.beginPath();
+        context.arc(burst.x, burst.y, 37 * (1 - progress) + 1, 0, Math.PI * 2);
+        context.fill();
+
+        const particleCount = 32;
+        for (let particle = 0; particle < particleCount; particle += 1) {
+          const angle = particle * Math.PI * 2 / particleCount + .06;
+          const speed = .68 + (particle % 6) * .075;
+          const distance = radius * speed;
+          const fall = progress * progress * (particle % 4) * 9;
+          const x = burst.x + Math.cos(angle) * distance;
+          const y = burst.y + Math.sin(angle) * distance + fall;
+          const tailDistance = Math.max(0, distance - (4 + progress * 9));
+          const tailY = burst.y + Math.sin(angle) * tailDistance + fall * .72;
+          const particleColor = burst.palette[particle % burst.palette.length];
+          const flicker = .66 + .34 * Math.sin(time * .012 + particle * 2.7);
+          context.strokeStyle = `rgba(${particleColor.join(",")},${alpha * flicker})`;
+          context.shadowColor = `rgba(${particleColor.join(",")},${alpha})`;
+          context.shadowBlur = 8;
+          context.lineCap = "round";
+          context.lineWidth = particle % 4 === 0 ? 2.6 : 1.7;
+          context.beginPath();
+          context.moveTo(burst.x + Math.cos(angle) * tailDistance, tailY);
+          context.lineTo(x, y);
+          context.stroke();
+          context.shadowBlur = 0;
+          context.fillStyle = `rgba(255,250,231,${alpha * flicker})`;
+          context.beginPath();
+          context.arc(x, y, particle % 4 === 0 ? 2.5 : 1.6, 0, Math.PI * 2);
+          context.fill();
+        }
+
+        for (let sparkle = 0; sparkle < 16; sparkle += 1) {
+          const angle = sparkle * Math.PI * 2 / 16 + progress * .4;
+          const sparkleRadius = radius * (.42 + (sparkle % 3) * .12);
+          const sparkleX = burst.x + Math.cos(angle) * sparkleRadius;
+          const sparkleY = burst.y + Math.sin(angle) * sparkleRadius + progress * progress * 12;
+          context.fillStyle = `rgba(255,250,225,${alpha * (.5 + .5 * Math.sin(time * .016 + sparkle))})`;
+          context.beginPath();
+          context.arc(sparkleX, sparkleY, 1.6, 0, Math.PI * 2);
+          context.fill();
+          if (sparkle % 3 === 0) {
+            context.strokeStyle = `rgba(255,250,225,${alpha * .75})`;
+            context.lineWidth = 1;
+            context.beginPath();
+            context.moveTo(sparkleX - 3.5, sparkleY);
+            context.lineTo(sparkleX + 3.5, sparkleY);
+            context.moveTo(sparkleX, sparkleY - 3.5);
+            context.lineTo(sparkleX, sparkleY + 3.5);
+            context.stroke();
+          }
         }
         context.restore();
       });
+      context.restore();
     }
 
     function drawSanta(context, x, y, time) {
@@ -2007,7 +2082,11 @@
         voiceStatus.textContent = "本地祝福音频无法播放，正在尝试手机语音。";
         speak(text);
       };
-      wishAudioPlayer.src = new URL(audioFile, document.baseURI).href;
+      const audioUrl = new URL(audioFile, document.baseURI).href;
+      if (wishAudioPlayer.src !== audioUrl) {
+        wishAudioPlayer.src = audioUrl;
+        wishAudioPlayer.load();
+      }
       try {
         const playback = wishAudioPlayer.play();
         if (playback && typeof playback.catch === "function") {
